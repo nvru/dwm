@@ -62,7 +62,7 @@
 
 /* enums */
 enum { CurNormal, CurResize, CurMove, CurLast }; /* cursor */
-enum { SchemeNorm, SchemeSel, SchemeStatus, SchemeTagsSel, SchemeTagsNorm, SchemeInfoSel, SchemeInfoNorm }; /* color schemes */
+enum { SchemeNorm, SchemeSel, SchemeStatus, SchemeTagsSel, SchemeTagsNorm, SchemeInfoSel, SchemeInfoNorm, SchemeTagsOcc}; /* color schemes */
 enum { NetSupported, NetWMName, NetWMState, NetWMCheck,
        NetWMFullscreen, NetActiveWindow, NetWMWindowType,
        NetWMWindowTypeDialog, NetClientList, NetDesktopNames, NetDesktopViewport, NetNumberOfDesktops, NetCurrentDesktop, NetWMDesktop, NetClientInfo, NetLast }; /* EWMH atoms */
@@ -510,52 +510,120 @@ attachstack(Client *c)
 	c->mon->stack = c;
 }
 
+// void
+// buttonpress(XEvent *e)
+// {
+// 	unsigned int i, x, click;
+// 	Arg arg = {0};
+// 	Client *c;
+// 	Monitor *m;
+// 	XButtonPressedEvent *ev = &e->xbutton;
+//
+// 	click = ClkRootWin;
+// 	/* focus monitor if necessary */
+// 	if ((m = wintomon(ev->window)) && m != selmon) {
+// 		unfocus(selmon->sel, 1);
+// 		selmon = m;
+// 		focus(NULL);
+// 	}
+// 	if (ev->window == selmon->barwin) {
+// 		i = x = 0;
+// 		do
+// 			x += TEXTW(tags[i]);
+// 		while (ev->x >= x && ++i < LENGTH(tags));
+// 		if (i < LENGTH(tags)) {
+// 			click = ClkTagBar;
+// 			arg.ui = 1 << i;
+// 		} else if (ev->x < x + TEXTW(selmon->ltsymbol))
+// 			click = ClkLtSymbol;
+// 		else if (ev->x > selmon->ww - (int)TEXTW(stext) + lrpad - 2)
+// 			click = ClkStatusText;
+// 		else
+// 			click = ClkWinTitle;
+// 	} else if ((c = wintoclient(ev->window))) {
+// 		focus(c);
+// 		restack(selmon);
+// 		XAllowEvents(dpy, ReplayPointer, CurrentTime);
+// 		click = ClkClientWin;
+// 	}
+// 	for (i = 0; i < LENGTH(buttons); i++)
+// 		if (click == buttons[i].click && buttons[i].func && buttons[i].button == ev->button
+// 		&& CLEANMASK(buttons[i].mask) == CLEANMASK(ev->state))
+// 			buttons[i].func(click == ClkTagBar && buttons[i].arg.i == 0 ? &arg : &buttons[i].arg);
+// }
+
+
+
 void
 buttonpress(XEvent *e)
 {
-	unsigned int i, x, click;
+	unsigned int i, x, click, occ = 0;
 	Arg arg = {0};
 	Client *c;
 	Monitor *m;
 	XButtonPressedEvent *ev = &e->xbutton;
 
 	click = ClkRootWin;
+
 	/* focus monitor if necessary */
 	if ((m = wintomon(ev->window)) && m != selmon) {
 		unfocus(selmon->sel, 1);
 		selmon = m;
 		focus(NULL);
 	}
+
 	if (ev->window == selmon->barwin) {
 		i = x = 0;
-		unsigned int occ = 0;
-		for(c = m->clients; c; c=c->next)
-			occ |= c->tags == TAGMASK ? 0 : c->tags;
-		do {
-			/* Do not reserve space for vacant tags */
-			if (!(occ & 1 << i || m->tagset[m->seltags] & 1 << i))
-				continue;
-			x += TEXTW(tags[i]);
-		} while (ev->x >= x && ++i < LENGTH(tags));
-		if (i < LENGTH(tags)) {
-			click = ClkTagBar;
-			arg.ui = 1 << i;
-		} else if (ev->x < x + TEXTW(selmon->ltsymbol))
-			click = ClkLtSymbol;
-		else if (ev->x > selmon->ww - (int)TEXTW(stext) + lrpad - 2)
-			click = ClkStatusText;
-		else
-			click = ClkWinTitle;
+
+		if (vacant_tags) {
+			for (c = selmon->clients; c; c = c->next)
+				occ |= c->tags;
+
+			for (i = 0; i < LENGTH(tags); i++) {
+				if (!(occ & (1 << i)) &&
+				    !(selmon->tagset[selmon->seltags] & (1 << i)))
+					continue;
+
+				x += TEXTW(tags[i]);
+
+				if (ev->x < x) {
+					click = ClkTagBar;
+					arg.ui = 1 << i;
+					break;
+				}
+			}
+		} else {
+			do
+				x += TEXTW(tags[i]);
+			while (ev->x >= x && ++i < LENGTH(tags));
+
+			if (i < LENGTH(tags)) {
+				click = ClkTagBar;
+				arg.ui = 1 << i;
+			}
+		}
+
+		if (click != ClkTagBar) {
+			if (ev->x < x + TEXTW(selmon->ltsymbol))
+				click = ClkLtSymbol;
+			else if (ev->x > selmon->ww - (int)TEXTW(stext) + lrpad - 2)
+				click = ClkStatusText;
+			else
+				click = ClkWinTitle;
+		}
 	} else if ((c = wintoclient(ev->window))) {
 		focus(c);
 		restack(selmon);
 		XAllowEvents(dpy, ReplayPointer, CurrentTime);
 		click = ClkClientWin;
 	}
+
 	for (i = 0; i < LENGTH(buttons); i++)
-		if (click == buttons[i].click && buttons[i].func && buttons[i].button == ev->button
-		&& CLEANMASK(buttons[i].mask) == CLEANMASK(ev->state))
-			buttons[i].func(click == ClkTagBar && buttons[i].arg.i == 0 ? &arg : &buttons[i].arg);
+		if (click == buttons[i].click && buttons[i].func &&
+		    buttons[i].button == ev->button &&
+		    CLEANMASK(buttons[i].mask) == CLEANMASK(ev->state))
+			buttons[i].func(click == ClkTagBar && buttons[i].arg.i == 0
+			                ? &arg : &buttons[i].arg);
 }
 
 void
@@ -863,19 +931,36 @@ drawbar(Monitor *m)
 	}
 	x = 0;
 	for (i = 0; i < LENGTH(tags); i++) {
-		/* Do not draw vacant tags */
-		if(!(occ & 1 << i || m->tagset[m->seltags] & 1 << i))
+
+		/* Hide vacant tags when enabled */
+		if (vacant_tags &&
+			!(occ & (1 << i) || m->tagset[m->seltags] & (1 << i)))
 			continue;
+
 		w = TEXTW(tags[i]);
-		drw_setscheme(drw, scheme[m->tagset[m->seltags] & 1 << i ? SchemeTagsSel : SchemeTagsNorm]);
-		drw_text(drw, x, 0, w, bh, lrpad / 2, tags[i], urg & 1 << i);
+
+		if (m->tagset[m->seltags] & (1 << i))
+			drw_setscheme(drw, scheme[SchemeTagsSel]);
+		else if (occ & (1 << i))
+			drw_setscheme(drw, scheme[SchemeTagsOcc]);
+		else
+			drw_setscheme(drw, scheme[SchemeTagsNorm]);
+
+		drw_text(drw, x, 0, w, bh, lrpad / 2, tags[i], urg & (1 << i));
+
+		drw_setscheme(drw, scheme[m->tagset[m->seltags] & (1 << i) ? SchemeTagsSel : SchemeTagsNorm]);
+
+		if (m->tagset[m->seltags] & (1 << i))
+			drw_rect(drw, x + 1, bh - 2 - 0 ,
+				2 > w ? 0 : w - 2,
+				2 , 0, 0);
 		x += w;
 	}
-	if (layout_icon){
+	if (layout_icon) {
 		w = TEXTW(m->ltsymbol);
 		drw_setscheme(drw, scheme[SchemeTagsNorm]);
 		x = drw_text(drw, x, 0, w, bh, lrpad / 2, m->ltsymbol, 0);
-	}else {
+	} else {
 		drw_setscheme(drw, scheme[SchemeTagsNorm]);
 	}
 
@@ -1207,7 +1292,7 @@ manage(Window w, XWindowAttributes *wa)
 		c->y = c->mon->wy + c->mon->wh - HEIGHT(c);
 	c->x = MAX(c->x, c->mon->wx);
 	c->y = MAX(c->y, c->mon->wy);
-	c->bw = borderpx;
+	c->bw = enable_borders ? borderpx : 0;
 
 	wc.border_width = c->bw;
 	XConfigureWindow(dpy, w, CWBorderWidth, &wc);
@@ -1702,12 +1787,24 @@ void
 resizeclient(Client *c, int x, int y, int w, int h)
 {
 	XWindowChanges wc;
+	unsigned int n;
+	Client *nbc;
 
 	c->oldx = c->x; c->x = wc.x = x;
 	c->oldy = c->y; c->y = wc.y = y;
 	c->oldw = c->w; c->w = wc.width = w;
 	c->oldh = c->h; c->h = wc.height = h;
 	wc.border_width = c->bw;
+
+	if (smart_borders && !c->isfloating && c->mon->lt[c->mon->sellt]->arrange) {
+		for (n = 0, nbc = nexttiled(c->mon->clients); nbc; nbc = nexttiled(nbc->next), n++);
+		if (c->mon->lt[c->mon->sellt]->arrange == monocle || n == 1) {
+			wc.border_width = 0;
+			c->w = wc.width += c->bw * 2;
+			c->h = wc.height += c->bw * 2;
+		}
+	}
+
 	XConfigureWindow(dpy, c->win, CWX|CWY|CWWidth|CWHeight|CWBorderWidth, &wc);
 	configure(c);
 	XSync(dpy, False);

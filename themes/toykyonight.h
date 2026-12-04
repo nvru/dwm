@@ -21,6 +21,7 @@ static const char *colors[][3] = {
 	/* Tagbar left */
 	[SchemeTagsSel] = {col_cyn, col_bg, col_bg},
 	[SchemeTagsNorm] = {col_fg, col_bg, col_bg},
+	[SchemeTagsOcc] = {col_cyn, col_bg, col_bg},
 
 	/* Infobar middle */
 	[SchemeInfoSel] = {col_fg, col_bg, col_bg},
