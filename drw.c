@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <X11/Xlib.h>
 #include <X11/Xft/Xft.h>
 
@@ -139,6 +140,48 @@ xfont_free(Fnt *font)
 	free(font);
 }
 
+/* XftFontOpenName() silently substitutes another font when the requested
+ * family is not installed, so it cannot be used to test availability. Ask
+ * fontconfig for the best match and accept it only if it really has one of
+ * the requested families. Generic aliases (monospace, sans-serif, serif)
+ * are always available: fontconfig resolves them at match time. */
+static int
+font_installed(const char *fontname)
+{
+	FcPattern *pattern, *match;
+	FcChar8 *family = NULL, *matched = NULL;
+	FcResult result;
+	size_t i;
+	int installed = 0;
+
+	if (!(pattern = FcNameParse((FcChar8 *)fontname)))
+		return 0;
+
+	if (FcPatternGetString(pattern, FC_FAMILY, 0, &family) == FcResultMatch &&
+	    (!strcasecmp((const char *)family, "monospace") ||
+	     !strcasecmp((const char *)family, "sans") ||
+	     !strcasecmp((const char *)family, "sans-serif") ||
+	     !strcasecmp((const char *)family, "serif"))) {
+		installed = 1;
+		goto done;
+	}
+
+	FcConfigSubstitute(NULL, pattern, FcMatchPattern);
+	FcDefaultSubstitute(pattern);
+	if ((match = FcFontMatch(NULL, pattern, &result))) {
+		for (i = 0; family && FcPatternGetString(match, FC_FAMILY, i, &matched) == FcResultMatch; i++) {
+			if (!strcasecmp((const char *)family, (const char *)matched)) {
+				installed = 1;
+				break;
+			}
+		}
+		FcPatternDestroy(match);
+	}
+done:
+	FcPatternDestroy(pattern);
+	return installed;
+}
+
 Fnt*
 drw_fontset_create(Drw* drw, const char *fonts[], size_t fontcount)
 {
@@ -149,6 +192,10 @@ drw_fontset_create(Drw* drw, const char *fonts[], size_t fontcount)
 		return NULL;
 
 	for (i = 1; i <= fontcount; i++) {
+		/* Skip fonts that are not installed; otherwise XftFontOpenName()
+		 * would load a substitute and shadow the better fallback below. */
+		if (!font_installed(fonts[fontcount - i]))
+			continue;
 		if ((cur = xfont_create(drw, fonts[fontcount - i], NULL))) {
 			cur->next = ret;
 			ret = cur;
