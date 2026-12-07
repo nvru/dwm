@@ -75,7 +75,7 @@
 
 /* enums */
 enum { CurNormal, CurResize, CurMove, CurLast }; /* cursor */
-enum { SchemeNorm, SchemeSel, SchemeStatus, SchemeTagsSel, SchemeTagsNorm, SchemeInfoSel, SchemeInfoNorm, SchemeTagsOcc}; /* color schemes */
+enum { SchemeNorm, SchemeSel, SchemeStatus, SchemeTagsSel, SchemeTagsNorm, SchemeInfoSel, SchemeInfoNorm, SchemeTagsOcc, SchemeTagIndicator}; /* color schemes */
 enum { NetSupported, NetWMName, NetWMState, NetWMCheck,
        NetSystemTray, NetSystemTrayOP, NetSystemTrayOrientation, NetSystemTrayOrientationHorz,
        NetWMFullscreen, NetActiveWindow, NetWMWindowType,
@@ -965,15 +965,17 @@ drawbar(Monitor *m)
 	if (!m->showbar)
 		return;
 
-	if(showsystray && m == systraytomon(m) && !systrayonleft)
+	if (showsystray && m == systraytomon(m) && !systrayonleft)
 		stw = getsystraywidth();
 
 	/* draw status first so it can be overdrawn by tags later */
-	if (m == selmon) { /* status is only drawn on selected monitor */
+	if (m == selmon) {
 		drw_setscheme(drw, scheme[SchemeStatus]);
-		tw = TEXTW(stext) - lrpad / 2 + 2; /* 2px extra right padding */
-		drw_text(drw, m->ww - tw - stw, 0, tw, bh, lrpad / 2 - 2, stext, 0);
+		tw = TEXTW(stext) - lrpad / 2 + 2;
+		drw_text(drw, m->ww - tw - stw, 0, tw, bh,
+			lrpad / 2 - 2, stext, 0);
 	}
+
 	resizebarwin(m);
 
 	for (c = m->clients; c; c = c->next) {
@@ -981,12 +983,14 @@ drawbar(Monitor *m)
 		if (c->isurgent)
 			urg |= c->tags;
 	}
+
 	x = 0;
 	for (i = 0; i < LENGTH(tags); i++) {
 
 		/* Hide vacant tags when enabled */
 		if (vacant_tags &&
-			!(occ & (1 << i) || m->tagset[m->seltags] & (1 << i)))
+			!(occ & (1 << i) ||
+			m->tagset[m->seltags] & (1 << i)))
 			continue;
 
 		w = TEXTW(tags[i]);
@@ -998,36 +1002,61 @@ drawbar(Monitor *m)
 		else
 			drw_setscheme(drw, scheme[SchemeTagsNorm]);
 
-		drw_text(drw, x, 0, w, bh, lrpad / 2, tags[i], urg & (1 << i));
+		drw_text(drw, x, 0, w, bh, lrpad / 2,
+			tags[i], urg & (1 << i));
 
-		drw_setscheme(drw, scheme[m->tagset[m->seltags] & (1 << i) ? SchemeTagsSel : SchemeTagsNorm]);
+		/* Tag indicators */
+		if (underline || boxes) {
+			drw_setscheme(drw, scheme[SchemeTagIndicator]);
 
-		if (m->tagset[m->seltags] & (1 << i))
-			drw_rect(drw, x + 1, bh - 2 - 0 ,
-				2 > w ? 0 : w - 2,
-				2 , 0, 0);
+			if (m->tagset[m->seltags] & (1 << i)) {
+
+				/* Underline */
+				if (underline)
+					drw_rect(drw, x + 1, bh - 2,
+						w > 2 ? w - 2 : 0,
+						2, 0, 0);
+
+				/* Box */
+				if (boxes)
+					drw_rect(drw, x + boxs, boxs,
+						boxw, boxw,
+						m == selmon && selmon->sel &&
+						(selmon->sel->tags & (1 << i)),
+						urg & (1 << i));
+			}
+		}
+
 		x += w;
 	}
+
 	if (layout_icon) {
 		w = TEXTW(m->ltsymbol);
 		drw_setscheme(drw, scheme[SchemeTagsNorm]);
-		x = drw_text(drw, x, 0, w, bh, lrpad / 2, m->ltsymbol, 0);
+		x = drw_text(drw, x, 0, w, bh, lrpad / 2,
+			m->ltsymbol, 0);
 	} else {
 		drw_setscheme(drw, scheme[SchemeTagsNorm]);
 	}
 
 	if ((w = m->ww - tw - stw - x) > bh) {
 		if (m->sel) {
-			drw_setscheme(drw, scheme[m == selmon ? SchemeInfoSel : SchemeInfoNorm]);
+			drw_setscheme(drw, scheme[m == selmon ?
+				SchemeInfoSel : SchemeInfoNorm]);
+
 			apply_fribidi(m->sel->name);
-			drw_text(drw, x, 0, w, bh, lrpad / 2, fribidi_text, 0);
+			drw_text(drw, x, 0, w, bh, lrpad / 2,
+				fribidi_text, 0);
+
 			if (m->sel->isfloating)
-				drw_rect(drw, x + boxs, boxs, boxw, boxw, m->sel->isfixed, 0);
+				drw_rect(drw, x + boxs, boxs,
+					boxw, boxw, m->sel->isfixed, 0);
 		} else {
 			drw_setscheme(drw, scheme[SchemeInfoNorm]);
 			drw_rect(drw, x, 0, w, bh, 1, 1);
 		}
 	}
+
 	drw_map(drw, m->barwin, 0, 0, m->ww - stw, bh);
 }
 
