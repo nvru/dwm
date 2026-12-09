@@ -4,8 +4,8 @@
 /* appearance */
 static const unsigned int borderpx     = 1; /* border pixel width of windows */
 static const unsigned int layout_icon  = 1; /* show layout symbol in bar */
-static const unsigned int vacant_tags  = 1; /* show tags with no clients */
-static const unsigned int underline    = 0; /* underline selected tags */
+static const unsigned int vacant_tags  = 0; /* show tags with no clients */
+static const unsigned int underline    = 1; /* underline selected tags */
 static const unsigned int boxes        = 0; /* show boxes on selected tags */
 static const unsigned int systraypinning = 0;   /* 0: sloppy systray follows selected monitor, >0: pin systray to monitor X */
 static const unsigned int systrayonleft = 0;    /* 0: systray in the right corner, >0: systray on left of status text */
@@ -19,7 +19,7 @@ static const unsigned int gappoh    = 5;       /* horiz outer gap between window
 static const unsigned int gappov    = 5;       /* vert outer gap between windows and screen edge */
 static       int smartgaps          = 0;        /* 1 means no outer gap when there is only one window */
 static const int showbar            = 1;        /* 0 means no bar */
-static const int enable_borders     = 0;        /* 1 = use borderpx, 0 = no borders at all */
+static const int enable_borders     = 1;        /* 1 = use borderpx, 0 = no borders at all */
 static const int smart_borders      = 1;        /* 1 = remove borders in monocle/single-tiled, 0 = keep them */
 static const int topbar             = 1;        /* 0 means bottom bar */
 static const int usealtbar          = 0;        /* 1 means use non-dwm status bar */
@@ -37,7 +37,8 @@ static const char *fonts[] = {
 static const char dmenufont[]       = "monospace:size=10";
 
 // #include "themes/monochrome.h"
-#include "themes/toykyonight.h"
+#include "themes/grey.h"
+// #include "themes/toykyonight.h"
 
 static const char *const autostart[] = {
        "sh", "-c", "~/.config/suckless/dwm/scripts/autostart", NULL,

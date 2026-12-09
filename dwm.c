@@ -75,7 +75,7 @@
 
 /* enums */
 enum { CurNormal, CurResize, CurMove, CurLast }; /* cursor */
-enum { SchemeNorm, SchemeSel, SchemeStatus, SchemeTagsSel, SchemeTagsNorm, SchemeInfoSel, SchemeInfoNorm, SchemeTagsOcc, SchemeTagIndicator}; /* color schemes */
+enum { SchemeNorm, SchemeSel, SchemeStatus, SchemeTagsSel, SchemeTagsNorm, SchemeInfoSel, SchemeInfoNorm, SchemeTagsOcc, SchemeTagIndicator, SchemeLayout}; /* color schemes */
 enum { NetSupported, NetWMName, NetWMState, NetWMCheck,
        NetSystemTray, NetSystemTrayOP, NetSystemTrayOrientation, NetSystemTrayOrientationHorz,
        NetWMFullscreen, NetActiveWindow, NetWMWindowType,
@@ -997,7 +997,7 @@ drawbar(Monitor *m)
 
 		if (m->tagset[m->seltags] & (1 << i))
 			drw_setscheme(drw, scheme[SchemeTagsSel]);
-		else if (occ & (1 << i))
+		else if (!vacant_tags && (occ & (1 << i)))
 			drw_setscheme(drw, scheme[SchemeTagsOcc]);
 		else
 			drw_setscheme(drw, scheme[SchemeTagsNorm]);
@@ -1032,11 +1032,11 @@ drawbar(Monitor *m)
 
 	if (layout_icon) {
 		w = TEXTW(m->ltsymbol);
-		drw_setscheme(drw, scheme[SchemeTagsNorm]);
+		drw_setscheme(drw, scheme[SchemeLayout]);
 		x = drw_text(drw, x, 0, w, bh, lrpad / 2,
 			m->ltsymbol, 0);
 	} else {
-		drw_setscheme(drw, scheme[SchemeTagsNorm]);
+		drw_setscheme(drw, scheme[SchemeLayout]);
 	}
 
 	if ((w = m->ww - tw - stw - x) > bh) {
@@ -1123,6 +1123,9 @@ focus(Client *c)
 		XDeleteProperty(dpy, root, netatom[NetActiveWindow]);
 	}
 	selmon->sel = c;
+	/* keep the monocle [current:total] counter in sync with focus */
+	if (selmon->lt[selmon->sellt]->arrange == monocle)
+		monocle(selmon);
 	drawbars();
 }
 
@@ -1503,16 +1506,23 @@ maprequest(XEvent *e)
 void
 monocle(Monitor *m)
 {
-	unsigned int n = 0;
+	unsigned int n = 0, sel = 0;
+	int oh, ov, iv, ih;
 	Client *c;
 
 	for (c = m->clients; c; c = c->next)
-		if (ISVISIBLE(c))
+		if (ISVISIBLE(c)) {
 			n++;
+			if (c == m->sel)
+				sel = n;
+		}
 	if (n > 0) /* override layout symbol */
-		snprintf(m->ltsymbol, sizeof m->ltsymbol, "[%d]", n);
+		snprintf(m->ltsymbol, sizeof m->ltsymbol, sel ? "[%u:%u]" : "[%u]", sel, n);
+	getgaps(m, &oh, &ov, &ih, &iv, &n);
 	for (c = nexttiled(m->clients); c; c = nexttiled(c->next))
-		resize(c, m->wx, m->wy, m->ww - 2 * c->bw, m->wh - 2 * c->bw, 0);
+		resize(c, m->wx + ov, m->wy + oh,
+		       m->ww - 2 * ov - 2 * c->bw,
+		       m->wh - 2 * oh - 2 * c->bw, 0);
 }
 
 void
